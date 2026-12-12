@@ -84,7 +84,7 @@ Please go to the GitHub Releases page of the project to download the latest soft
 
 - **GitHub Releases**: [https://github.com/QTecLab/Micro-AI/releases](https://github.com/QTecLab/Micro-AI/releases)
 
-> If the repository address changes, please refer to the GitHub link on the project homepage: [https://github.io/QTecLab/Micro-AI](https://github.io/QTecLab/Micro-AI).
+> If the repository address changes, please refer to the GitHub link on the project homepage: [https://github.com/QTecLab/Micro-AI](https://github.com/QTecLab/Micro-AI).
 
 **2. Download the model files**
 
