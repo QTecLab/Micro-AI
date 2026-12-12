@@ -78,28 +78,53 @@ For pure manual annotation scenarios, supports automatic generation of image tex
 
 ### Download Method
 
-**Baidu Netdisk** (Recommended)
+**1. Download the software package**
 
-Link: https://pan.baidu.com/s/1UWk-6XbXihwjv7T9FEaUBg?pwd=eise
+Please go to the GitHub Releases page of the project to download the latest software package:
 
-Extraction Code: `eise`
+- **GitHub Releases**: [https://github.com/qteclab/MicroAI/releases](https://github.com/qteclab/MicroAI/releases)
+
+> If the repository address changes, please refer to the GitHub link on the project homepage: [https://qteclab.github.io/MicroAI](https://qteclab.github.io/MicroAI).
+
+**2. Download the model files**
+
+The software involves multiple ONNX and TensorRT Engine model files. Please download the model files from ModelScope:
+
+- **ModelScope**: [https://www.modelscope.cn/qf15210590688/MicroAI.git](https://www.modelscope.cn/qf15210590688/MicroAI.git)
+
+You can download via Git:
+
+```bash
+git clone https://www.modelscope.cn/qf15210590688/MicroAI.git
+```
+
+Or download the model package from the ModelScope page.
 
 ### Installation and Preparation Steps
 
-1. Download the compressed package (`MicroAIv1.0.zip`) and extract it to any directory (recommended path without Chinese characters or spaces).
-2. **Install required NVIDIA components** (if not already installed):
+1. Download the software package from **GitHub Releases** and extract it to any directory. It is recommended to use a path without Chinese characters or spaces.
 
-- [CUDA 13.0](https://developer.nvidia.com/cuda-downloads)
-- [cuDNN 9.16.0](https://developer.nvidia.com/cudnn) (NVIDIA account registration required)
-- [TensorRT-10.16.1.11](https://developer.nvidia.com/tensorrt) (ensure version supports CUDA 13.0)
+2. **Place the model files into the installation directory**:
 
-3. **Convert SAM2 model to TensorRT Engine**:
+   - After the first installation, the model folders in the installation directory are empty.
+   - Extract the downloaded model package, and copy or merge the folders with the same names into the MicroAI installation directory.
+   - For example, place/merge the downloaded model folders such as `sam_model/`, `dino_model/`, `siglip_model/`, `yolo_model/`, etc. into the corresponding same-named folders under the installation directory.
+   - If the downloaded model package has the same directory structure as the installation directory, you can directly merge it into the MicroAI root directory.
 
-- Navigate to the `sam_model\everything` folder in the extracted directory, and confirm the presence of `sam2.1_hiera_large_encoder.onnx` and `decoder.onnx` files.
-- Use the `trtexec` tool or Python API provided by TensorRT to convert these two ONNX files to `.engine` files (please refer to TensorRT official documentation for specific commands).
-- After conversion, place the generated engine files back in the same directory (or place them according to the software's default path).
+3. **Install required NVIDIA components** (if not already installed):
 
-4. Run `MicroAI.exe` in the directory and wait for initialization to complete.
+   - [CUDA 13.0](https://developer.nvidia.com/cuda-downloads)
+   - [cuDNN 9.16.0](https://developer.nvidia.com/cudnn) (NVIDIA account registration required)
+   - [TensorRT-10.16.1.11](https://developer.nvidia.com/tensorrt) (ensure version supports CUDA 13.0)
+
+4. **Prepare SAM2 TensorRT Engine files**:
+
+   - If the downloaded model package already contains `.engine` files, you can use them directly.
+   - If only ONNX files are provided, navigate to the `sam_model\everything` folder in the installation directory, and confirm the presence of `sam2.1_hiera_large_encoder.onnx` and `decoder.onnx` files.
+   - Use the `trtexec` tool or Python API provided by TensorRT to convert these two ONNX files to `.engine` files (please refer to TensorRT official documentation for specific commands).
+   - After conversion, place the generated engine files back in the same directory, or place them according to the software's default path.
+
+5. Run `MicroAI.exe` in the directory and wait for initialization to complete.
 
 > 📦 **Portable Software**: No installation required; extract and use. To uninstall, simply delete the folder.
 
