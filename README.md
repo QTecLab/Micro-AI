@@ -82,9 +82,9 @@ For pure manual annotation scenarios, supports automatic generation of image tex
 
 Please go to the GitHub Releases page of the project to download the latest software package:
 
-- **GitHub Releases**: [https://github.com/QTecLab/Micro-AI/releases](https://github.com/qteclab/MicroAI/releases)
+- **GitHub Releases**: [https://github.com/QTecLab/Micro-AI/releases](https://github.com/QTecLab/Micro-AI/releases)
 
-> If the repository address changes, please refer to the GitHub link on the project homepage: [https://QTecLab.github.io/Micro-AI](https://qteclab.github.io/MicroAI).
+> If the repository address changes, please refer to the GitHub link on the project homepage: [https://github.io/QTecLab/Micro-AI](https://github.io/QTecLab/Micro-AI).
 
 **2. Download the model files**
 
