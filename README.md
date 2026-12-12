@@ -1,6 +1,6 @@
 # MicroAI - Intelligent Image Annotation Assistant
 
-> **Version**: 1.0
+> **Version**: 0.1
 > **Release Date**: 2026-09-05
 > **Developer**: QTecLab
 > **System Requirements**: Windows 10 / 11, NVIDIA GPU (CUDA 13.0 supported)
@@ -229,7 +229,7 @@ MicroAI/
 
 ## 📝 Changelog
 
-### v1.0 (2026-09-05)
+### v0.1 (2026-09-05)
 
 - 🎉 Initial release
 - Integrated SAM2, DINOv3, SigLIP2 vision foundation models
