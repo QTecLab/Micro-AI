@@ -1,7 +1,7 @@
 # MicroAI - Intelligent Image Annotation Assistant
 
-> **Version**: 0.1
-> **Release Date**: 2026-09-05
+> **Version**: 0.2
+> **Release Date**: 2026-12-19
 > **Developer**: QTecLab
 > **System Requirements**: Windows 10 / 11, NVIDIA GPU (CUDA 13.0 supported)
 
@@ -12,6 +12,8 @@
 **MicroAI** is an intelligent image annotation and training assistant designed for the computer vision domain. It integrates cutting-edge open-source vision foundation models including SAM2, DINOv3, and SigLIP2, supporting multiple annotation modes ranging from fully manual to fully automatic. It helps users efficiently complete object detection, cropping, classification, and clustering tasks in images.
 
 Whether you are a data annotation engineer, CV researcher, or AI developer, MicroAI can significantly improve your data preparation efficiency.
+
+**New in v0.2: Manual Image Composition (Overlay)** — a dedicated feature for augmenting microscopy datasets, especially for rare cell types. Built on real cell crops, SAM segmentation masks, random layout, random rotation, and contour smoothing, it lets you naturally composite selected cells onto real microscopy images to rapidly generate new training samples. **Make rare cells no longer rare.**
 
 ---
 
@@ -34,6 +36,50 @@ Based on the visual representation capabilities of **DINOv3** and **SigLIP2**, c
 - **Automated Prototype Discovery**: No human intervention required; automatically discovers potential category prototypes in data
 - **Automated Clustering**: Automatically groups similar targets for quick understanding of data distribution
 - **User-Defined Prototype Mode**: Users define reference prototypes, and the system automatically completes image classification
+
+### 🧩 Manual Image Composition — Make Rare Cells No Longer Rare (New in v0.2)
+
+In microscopy image analysis, the targets that models learn worst are often not common cells, but rare ones. Take urine formed-element analysis as an example: red blood cells, white blood cells, and epithelial cells may appear in large numbers, while casts — especially pathological casts — are relatively scarce in routine samples. When the category distribution in a dataset stays imbalanced for a long time, detection models become good at recognizing common cells but tend to miss or misclassify rare ones.
+
+The new **Manual Image Composition** feature addresses exactly this problem. It does not simply copy-paste cell images; instead, it combines real cell crops, SAM segmentation masks, random layout, random rotation, and contour smoothing to naturally overlay candidate cells onto a designated microscopy image, quickly generating new training samples.
+
+#### Why do you need image composition?
+
+- **Few real samples**: hard to cover enough morphological variations;
+- **High acquisition cost**: requires waiting for suitable clinical samples;
+- **Heavy manual annotation workload**: rare targets often need confirmation by specialists;
+- **Severe class imbalance**: training is easily dominated by a large number of common cells.
+
+Image composition cannot replace real data, but on the basis of real samples it systematically supplements variations in position, angle, density, and combinations — so the model has seen more "possible appearances". For complex, low-frequency targets such as casts, this helps expand the training set and supports training more stable detection models.
+
+#### How a composite image is generated
+
+1. **Automatic candidate loading**: The feature automatically reads candidate cell images from the current project and parses cell category, index, original position, and source image from the file naming rules. Candidates are automatically grouped by category.
+
+2. **Two cell selection modes**:
+   - **Manual selection**: check specific cells from the category groups, for fine-grained control over the composition.
+   - **Random sampling per category**: check multiple categories and set how many cells to draw from each. The software randomly samples the specified number within each category without duplicates within the same batch — ideal for quickly generating batches of training data.
+
+3. **Maximum IoU control**: Set a maximum IoU limit to control crowding between cells. The IoU is computed from the real segmentation masks rather than bounding-box estimates, making automatic layout more reliable.
+
+4. **Random rotation (-180° to 180°)**: Each overlaid cell is randomly rotated. The cell image and its mask are rotated synchronously, then the bounding size and mask IoU are recomputed. Every click of **Overlay** generates a new set of random angles, adding morphological diversity while avoiding directional bias. *(New in v0.2)*
+
+5. **Contour smoothing and edge feathering**: SAM binary masks may contain small jaggies or burrs at cell edges. MicroAI extracts the largest external contour, fills internal holes, and applies a smoothing approximation to reduce binarization artifacts. Contour smoothing (improves the segmentation contour itself) and edge feathering (natural transition with the background) are controlled by two independent parameters. *(New in v0.2)*
+
+6. **Manual drag calibration**: After automatic layout, every cell can still be dragged to a more reasonable position. Cells are constrained within the background image bounds, and the dragged cell is automatically brought to the top layer for occlusion control — preserving human experience in the loop.
+
+7. **One-click save**: Click Save to export a PNG image to the project's `Overlay` folder. The filename contains the original image name, timestamp, and a random ID to avoid overwriting existing files. The generated images can be directly used for review, annotation, or detection model training.
+
+#### What can it be used for?
+
+- Supplementing rare targets such as casts and pathological casts in urine samples;
+- Expanding rare cell categories in blood and body-fluid images;
+- Simulating different cell densities and spatial distributions;
+- Generating target morphologies under different rotation angles and combinations;
+- Providing batch synthetic samples for rapid algorithm validation;
+- Improving class coverage of the training set when real samples are insufficient.
+
+> 💡 **Note**: The value of image composition is not to pass synthetic images off as real ones. Candidate cells come from real images and backgrounds come from real microscopy fields; overlay preserves the original appearance of cells while masks control edges, random rotation controls morphology, and IoU controls spatial relations. The result is a **controllable data variant built on real cells**, not fabricated fake targets. Synthesized data is intended for algorithm training and data augmentation only — it does not replace professional medical laboratory testing or clinical diagnosis.
 
 ### 🎯 YOLO Model Auto-Training (Optional)
 
@@ -154,7 +200,18 @@ The program will begin loading the built-in SAM2, DINOv3, SigLIP2, and other mod
 - **Semi-Automatic Mode**: Click "File -> Open" to open the image to be analyzed, click "Label -> Object Detection -> Label Everything", select the SAM model, wait a moment, and all potential targets in the image will be annotated. Supports human review, adding and deleting annotations.
 - **Manual Mode**: Click "File -> Open" to open the image to be analyzed, directly box-select regions of interest in the image, and use the corresponding modules in the right control panel to perform category labeling, image text description generation, SAM binary mask, DINOv3/SigLIP2 feature extraction, morphological feature extraction, etc. After the above operations, click "Save" to save the annotation results.
 
-### 5. Export Results
+### 5. Compose Training Images with Manual Image Composition (New in v0.2)
+
+1. Open the **Manual Image Composition** feature; the software automatically loads candidate cell images from the current project and groups them by category.
+2. Select candidate cells in either of two ways:
+   - **Manual selection**: check specific cells from the category groups;
+   - **Random per category**: check categories and set the number of cells to sample from each.
+3. Adjust the **maximum IoU**, **contour smoothing**, and **edge feathering** parameters.
+4. Click **Overlay** to generate the composite result — each run applies new random rotation angles (-180°~180°) to every cell.
+5. Drag cells to fine-tune positions (cells stay within the background image bounds; the dragged cell is brought to the top layer).
+6. Click **Save** to export the composed PNG to the project's `Overlay` folder.
+
+### 6. Export Results
 
 Supports exporting to YOLO format, as well as cropped target image sets.
 
@@ -207,6 +264,7 @@ MicroAI/
 ├── Caption/                         # Image captioning result output
 ├── CellImages/                      # Cropped target images
 ├── SelectedCellImages/              # Selected target images
+├── Overlay/                         # Composed training images (v0.2)
 ├── Concept_Pool/                    # Prototype discovery related data
 │   ├── Class_Folder/
 │   ├── DINOV3_Feature/
@@ -228,6 +286,20 @@ MicroAI/
 ---
 
 ## 📝 Changelog
+
+### v0.2 (2026-12-19)
+
+- 🆕 **Manual Image Composition (Overlay)**: compose new training images by overlaying real cell crops onto real microscopy backgrounds
+  - Automatic candidate cell loading with category grouping
+  - Two selection modes: manual selection and random sampling per category (no duplicates within a batch)
+  - Maximum IoU control based on real segmentation masks to avoid unrealistic crowding
+  - Random rotation (-180°~180°) of each overlaid cell, synchronized for image and mask, with recomputed bounding size and mask IoU
+  - Contour smoothing (largest-contour extraction, hole filling, smoothing approximation) to reduce SAM binary-mask jaggies
+  - Independent edge feathering for natural transition with the background
+  - Manual dragging calibration: cells constrained within image bounds, dragged cell brought to top layer
+  - One-click PNG export to the `Overlay` folder with timestamped, non-overwriting filenames
+- Targeted at rare-cell data augmentation (e.g., casts in urine microscopy), class-imbalance mitigation, and rapid algorithm validation
+- Other improvements and bug fixes
 
 ### v0.1 (2026-09-05)
 
