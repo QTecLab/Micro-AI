@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MicroAI — 智能显微图像标注与训练助手 · QTecLab</title>
+<meta name="description" content="MicroAI v0.2：集成 SAM2、DINOv3、SigLIP2 的智能显微图像标注与训练助手。支持全自动框选、原型发现、人工审核与手动图像合成，让稀有细胞不再罕见。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+/* ---------- primitives ---------- */
+:root{
+  --p-ink-0: oklch(0.13 0.008 264);   /* #0A0B0D page */
+  --p-ink-1: oklch(0.17 0.010 264);   /* #121316 surface */
+  --p-ink-2: oklch(0.26 0.014 264);   /* #262A31 border */
+  --p-paper: oklch(0.985 0.002 264);  /* primary text */
+  --p-mist:  oklch(0.80 0.014 264);   /* muted text */
+  --p-faint: oklch(0.56 0.018 264);   /* faint text */
+  --p-signal: oklch(0.78 0.155 62);   /* #FF9E40 amber */
+  --p-pass:  oklch(0.72 0.085 225);   /* #5FA8C7 */
+
+  /* ---------- semantic ---------- */
+  --bg: var(--p-ink-0);
+  --surface: var(--p-ink-1);
+  --border: var(--p-ink-2);
+  --text: var(--p-paper);
+  --text-muted: var(--p-mist);
+  --text-faint: var(--p-faint);
+  --accent: var(--p-signal);
+  --info: var(--p-pass);
+
+  /* ---------- component ---------- */
+  --nav-bg: oklch(0.13 0.008 264 / 0.82);
+  --card-bg: var(--surface);
+  --btn-primary-bg: var(--accent);
+  --btn-primary-text: oklch(0.20 0.05 62);
+  --chip-border: var(--border);
+  --glow-soft: oklch(0.78 0.155 62 / 0.16);
+  --glow-strong: oklch(0.78 0.155 62 / 0.30);
+
+  --font-body: "Sora", -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --ease-reveal: cubic-bezier(0.22, 1, 0.36, 1);
+  --r-sm: 6px; --r-md: 12px;
+  --wrap: 1180px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+body{
+  font-family:var(--font-body);
+  font-size:16px;line-height:1.75;
+  color:var(--text);background:var(--bg);
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+::selection{background:var(--glow-strong);color:var(--text)}
+a{color:inherit;text-decoration:none}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
+button{cursor:pointer;font-family:inherit}
+img,svg{display:block;max-width:100%}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 24px}
+.mono{font-family:var(--font-mono)}
+.accent{color:var(--accent)}
+
+/* ---------- reveal ---------- */
+.js .reveal{opacity:0;transform:translateY(22px) scale(0.98);transition:opacity .56s var(--ease-reveal),transform .56s var(--ease-reveal);transition-delay:calc(var(--i,0)*70ms)}
+.js .reveal[data-revealed]{opacity:1;transform:none}
+
+/* ---------- nav ---------- */
+.nav{position:fixed;inset:0 0 auto 0;z-index:50;background:var(--nav-bg);backdrop-filter:blur(14px) saturate(140%);border-bottom:1px solid var(--border)}
+.nav__inner{max-width:var(--wrap);margin:0 auto;padding:0 24px;height:64px;display:flex;align-items:center;gap:32px}
+.wordmark{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-0.02em}
+.wordmark svg{width:26px;height:26px}
+.wordmark .ver{font-family:var(--font-mono);font-size:11px;color:var(--accent);border:1px solid var(--border);padding:1px 7px;border-radius:99px;font-weight:400}
+.nav__links{display:flex;gap:26px;margin-left:auto;font-size:14px;color:var(--text-muted)}
+.nav__links a{transition:color .18s}
+.nav__links a:hover{color:var(--text)}
+.nav__cta{margin-left:8px}
+.nav__toggle{display:none;margin-left:auto;background:none;border:1px solid var(--border);border-radius:var(--r-sm);width:44px;height:44px;color:var(--text);align-items:center;justify-content:center}
+
+/* ---------- buttons ---------- */
+.btn{display:inline-flex;align-items:center;gap:10px;padding:12px 22px;border-radius:var(--r-sm);font-size:15px;font-weight:600;border:1px solid transparent;transition:box-shadow .25s,transform .18s,background .18s,border-color .18s;min-height:48px}
+.btn svg{width:16px;height:16px;transition:transform .18s}
+.btn:hover svg{transform:translateX(3px)}
+.btn--primary{background:var(--btn-primary-bg);color:var(--btn-primary-text)}
+.btn--primary:hover{box-shadow:0 0 24px var(--glow-strong)}
+.btn--ghost{border-color:var(--border);color:var(--text);background:transparent}
+.btn--ghost:hover{border-color:var(--accent);color:var(--accent)}
+.btn--sm{padding:8px 16px;min-height:40px;font-size:13px}
+
+/* ---------- hero ---------- */
+.hero{position:relative;padding:172px 0 96px;overflow:hidden}
+.hero__grid{position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);
+  background-size:64px 64px;opacity:.28;
+  mask-image:radial-gradient(ellipse 90% 80% at 50% 0%,#000 30%,transparent 75%);
+  animation:grid-pan 38s linear infinite}
+@keyframes grid-pan{to{background-position:64px 64px}}
+.hero__inner{position:relative;display:grid;grid-template-columns:1.05fr 1fr;gap:56px;align-items:center}
+.hero__tag{display:inline-flex;align-items:center;gap:10px;font-family:var(--font-mono);font-size:12px;color:var(--accent);border:1px solid var(--border);background:var(--surface);padding:6px 14px;border-radius:99px;margin-bottom:28px}
+.hero__tag .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse-dot 3s ease-in-out infinite}
+@keyframes pulse-dot{50%{opacity:.35}}
+h1{font-size:clamp(34px,4.6vw,58px);line-height:1.18;letter-spacing:-0.02em;font-weight:700;margin-bottom:24px}
+.hero__desc{color:var(--text-muted);max-width:34em;margin-bottom:36px}
+.hero__desc strong{color:var(--text);font-weight:600}
+.hero__actions{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:32px}
+.hero__meta{font-family:var(--font-mono);font-size:12px;color:var(--text-faint);display:flex;gap:18px;flex-wrap:wrap}
+.hero__meta span{display:flex;align-items:center;gap:6px}
+.hero__meta i{width:4px;height:4px;background:var(--text-faint);border-radius:50%}
+
+/* ---------- monitor mockup ---------- */
+.monitor{position:relative;animation:float-y 7s ease-in-out infinite}
+@keyframes float-y{50%{transform:translateY(-10px)}}
+.monitor__frame{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden;box-shadow:0 24px 80px oklch(0 0 0 / .45),0 0 48px var(--glow-soft)}
+.monitor__bar{display:flex;align-items:center;gap:6px;padding:10px 14px;border-bottom:1px solid var(--border)}
+.monitor__bar i{width:9px;height:9px;border-radius:50%;background:var(--border)}
+.monitor__bar .path{margin-left:10px;font-family:var(--font-mono);font-size:11px;color:var(--text-faint)}
+.monitor__body{display:grid;grid-template-columns:1fr 128px}
+.monitor__view{position:relative;background:oklch(0.15 0.02 230)}
+.monitor__view svg{width:100%;height:auto}
+.monitor__side{border-left:1px solid var(--border);padding:12px 10px;display:flex;flex-direction:column;gap:10px;font-family:var(--font-mono);font-size:10px;color:var(--text-muted)}
+.monitor__side .side-title{color:var(--text-faint);letter-spacing:.08em;font-size:9px}
+.monitor__side .row{display:flex;justify-content:space-between;gap:6px}
+.monitor__side .row b{color:var(--accent);font-weight:500}
+.monitor__status{display:flex;justify-content:space-between;padding:9px 14px;border-top:1px solid var(--border);font-family:var(--font-mono);font-size:10px;color:var(--text-faint)}
+.monitor__status .ok{color:var(--info)}
+.box-label{animation:label-blink 4.5s ease-in-out infinite}
+.box-label--d2{animation-delay:1.4s}
+.box-label--d3{animation-delay:2.6s}
+@keyframes label-blink{0%,100%{opacity:1}50%{opacity:.55}}
+
+/* ---------- stats ---------- */
+.stats{border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.stats__inner{display:grid;grid-template-columns:repeat(4,1fr)}
+.stat{padding:32px 24px;border-left:1px solid var(--border)}
+.stat:first-child{border-left:none}
+.stat b{display:block;font-family:var(--font-mono);font-size:30px;font-weight:600;letter-spacing:-0.02em;margin-bottom:4px}
+.stat span{font-size:13px;color:var(--text-muted)}
+
+/* ---------- sections ---------- */
+.section{padding:104px 0}
+.section--alt{background:var(--surface);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.sec-head{margin-bottom:56px;max-width:720px}
+.sec-marker{font-family:var(--font-mono);font-size:12px;letter-spacing:.14em;color:var(--accent);margin-bottom:16px}
+h2{font-size:clamp(26px,3vw,38px);line-height:1.3;letter-spacing:-0.02em;font-weight:700;margin-bottom:16px}
+.sec-head p{color:var(--text-muted)}
+
+/* ---------- feature grid ---------- */
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--border);border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden}
+.feature{background:var(--bg);padding:32px 28px;transition:background .25s}
+.feature:hover{background:var(--surface)}
+.feature .f-tag{font-family:var(--font-mono);font-size:11px;color:var(--text-faint);letter-spacing:.1em;display:block;margin-bottom:16px}
+.feature h3{font-size:18px;font-weight:600;margin-bottom:10px}
+.feature p{font-size:14px;color:var(--text-muted)}
+.feature .f-models{margin-top:16px;display:flex;gap:8px;flex-wrap:wrap}
+.pill{font-family:var(--font-mono);font-size:11px;color:var(--text-muted);border:1px solid var(--border);border-radius:99px;padding:2px 10px}
+.proto-lab{display:grid;grid-template-columns:.8fr 1.6fr;gap:44px;align-items:center;margin-top:32px;padding:36px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--bg)}
+.proto-lab__copy .f-tag{font-family:var(--font-mono);font-size:11px;color:var(--accent);letter-spacing:.1em;display:block;margin-bottom:12px}
+.proto-lab__copy h3{font-size:20px;line-height:1.45;margin-bottom:10px}
+.proto-lab__copy p{font-size:14px;color:var(--text-muted)}
+.proto-samples{display:grid;grid-template-columns:.8fr 1.5fr .8fr;gap:16px;margin:0}
+.proto-sample{min-width:0}
+.proto-sample__image{height:156px;background:#c7d2da;border-radius:var(--r-sm);overflow:hidden;display:flex;align-items:center;justify-content:center}
+.proto-sample__image img{width:100%;height:100%;object-fit:contain}
+.proto-sample figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:13px;color:var(--text)}
+.proto-sample figcaption span{font-family:var(--font-mono);font-size:12px;color:var(--text-faint);letter-spacing:.04em}
+
+/* ---------- overlay spotlight ---------- */
+.spot{position:relative}
+.spot__panel{border:1px solid var(--border);border-radius:var(--r-md);background:var(--bg);overflow:hidden}
+.spot__top{display:grid;grid-template-columns:1fr 1fr;gap:48px;padding:48px}
+.spot__badge{display:inline-block;font-family:var(--font-mono);font-size:11px;letter-spacing:.12em;color:var(--btn-primary-text);background:var(--accent);padding:3px 12px;border-radius:99px;margin-bottom:20px;font-weight:600}
+.spot h3{font-size:clamp(22px,2.4vw,30px);line-height:1.35;font-weight:700;margin-bottom:16px;letter-spacing:-0.01em}
+.spot__lead{color:var(--text-muted);font-size:15px;margin-bottom:20px}
+.spot__lead strong{color:var(--text)}
+.spot__list{list-style:none;display:flex;flex-direction:column;gap:12px;font-size:14px;color:var(--text-muted)}
+.spot__list li{display:flex;gap:12px}
+.spot__list li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-top:10px}
+.spot__note{padding:20px 48px;border-top:1px solid var(--border);font-size:13px;color:var(--text-faint);background:var(--surface)}
+.spot__note strong{color:var(--text-muted)}
+.steps{display:grid;grid-template-columns:repeat(2,1fr);gap:20px 28px;counter-reset:step}
+.step{display:flex;gap:14px;font-size:14px;color:var(--text-muted)}
+.step::before{counter-increment:step;content:counter(step,decimal-leading-zero);font-family:var(--font-mono);font-size:12px;color:var(--accent);flex:none;margin-top:5px}
+.step b{display:block;color:var(--text);font-weight:600;margin-bottom:2px;font-size:14px}
+.spot__viz{display:flex;align-items:center;justify-content:center;background:
+  radial-gradient(ellipse 60% 60% at 70% 30%,var(--glow-soft),transparent 70%);min-height:280px}
+.spot__viz svg{width:100%;max-width:380px;height:auto}
+
+/* ---------- workflow ---------- */
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:28px}
+.flow__item{border-top:1px solid var(--border);padding-top:22px;position:relative}
+.flow__item::before{content:"";position:absolute;top:-1px;left:0;width:40px;height:1px;background:var(--accent)}
+.flow__num{font-family:var(--font-mono);font-size:12px;color:var(--accent);display:block;margin-bottom:12px}
+.flow__item h3{font-size:16px;font-weight:600;margin-bottom:8px}
+.flow__item p{font-size:13px;color:var(--text-muted)}
+
+/* ---------- requirements & install ---------- */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:start}
+.req-table{width:100%;border-collapse:collapse;font-size:14px}
+.req-table th,.req-table td{text-align:left;padding:12px 0;border-bottom:1px solid var(--border);vertical-align:top}
+.req-table th{color:var(--text-faint);font-weight:400;font-family:var(--font-mono);font-size:12px;width:34%;padding-right:16px}
+.req-table td{color:var(--text-muted)}
+.req-table td b{color:var(--text);font-weight:600}
+.install{list-style:none;counter-reset:ins;display:flex;flex-direction:column;gap:22px}
+.install li{position:relative;padding-left:44px;font-size:14px;color:var(--text-muted)}
+.install li::before{counter-increment:ins;content:counter(ins);position:absolute;left:0;top:2px;width:26px;height:26px;border:1px solid var(--border);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-size:12px;color:var(--accent)}
+.install b{color:var(--text);font-weight:600}
+.install a{color:var(--accent);border-bottom:1px solid var(--glow-strong);transition:border-color .18s;word-break:break-all}
+.install a:hover{border-color:var(--accent)}
+.install code{font-family:var(--font-mono);font-size:12px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;color:var(--text)}
+.dl-links{display:flex;gap:14px;flex-wrap:wrap;margin-top:32px}
+
+/* ---------- faq ---------- */
+.faq{border-top:1px solid var(--border)}
+.faq details{border-bottom:1px solid var(--border)}
+.faq summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:22px 0;font-size:16px;font-weight:600;transition:color .18s}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary:hover{color:var(--accent)}
+.faq summary .plus{font-family:var(--font-mono);font-size:20px;color:var(--text-faint);transition:transform .18s;flex:none}
+.faq details[open] summary .plus{transform:rotate(45deg);color:var(--accent)}
+.faq .faq__body{padding:0 0 24px;color:var(--text-muted);font-size:14px;max-width:70ch}
+.faq .faq__body code{font-family:var(--font-mono);font-size:12px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px}
+
+/* ---------- cta & footer ---------- */
+.final{position:relative;padding:120px 0;text-align:center;overflow:hidden;border-top:1px solid var(--border)}
+.final__grid{position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);background-size:64px 64px;opacity:.22;mask-image:radial-gradient(ellipse 70% 90% at 50% 100%,#000 20%,transparent 75%)}
+.final h2{margin-bottom:20px}
+.final p{color:var(--text-muted);max-width:44em;margin:0 auto 36px}
+.final .hero__actions{justify-content:center}
+.footer{border-top:1px solid var(--border);padding:36px 0}
+.footer__inner{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;font-size:13px;color:var(--text-faint)}
+.footer__inner a{transition:color .18s}
+.footer__inner a:hover{color:var(--accent)}
+.footer__links{display:flex;gap:22px;flex-wrap:wrap}
+
+/* ---------- responsive ---------- */
+@media (max-width:1000px){
+  .hero__inner{grid-template-columns:1fr;gap:48px}
+  .features{grid-template-columns:repeat(2,1fr)}
+  .proto-lab{grid-template-columns:1fr;gap:28px}
+  .spot__top{grid-template-columns:1fr;padding:36px}
+  .spot__note{padding:20px 36px}
+  .flow{grid-template-columns:repeat(2,1fr)}
+  .two-col{grid-template-columns:1fr;gap:56px}
+  .stats__inner{grid-template-columns:repeat(2,1fr)}
+  .stat:nth-child(3){border-left:none}
+  .stat{border-top:1px solid var(--border)}
+  .stat:nth-child(-n+2){border-top:none}
+}
+@media (max-width:640px){
+  .nav__links{display:none;position:absolute;top:64px;left:0;right:0;flex-direction:column;background:var(--bg);border-bottom:1px solid var(--border);padding:20px 24px;gap:18px;font-size:16px}
+  .nav__links.open{display:flex}
+  .nav__toggle{display:flex}
+  .nav__cta{display:none}
+  .hero{padding:132px 0 64px}
+  .section{padding:72px 0}
+  .features{grid-template-columns:1fr}
+  .proto-lab{padding:26px 22px}
+  .proto-samples{grid-template-columns:1fr 1fr;gap:14px}
+  .proto-sample--cast{grid-column:1/-1;grid-row:1}
+  .proto-sample__image{height:128px}
+  .steps{grid-template-columns:1fr}
+  .flow{grid-template-columns:1fr}
+  .spot__top{padding:28px 22px}
+  .spot__note{padding:18px 22px}
+  .monitor__body{grid-template-columns:1fr}
+  .monitor__side{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .js .reveal{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+<script>document.documentElement.classList.add('js')</script>
+
+<!-- ================= NAV ================= -->
+<header class="nav">
+  <div class="nav__inner">
+    <a class="wordmark" href="#top" aria-label="MicroAI 首页">
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <rect x="1.5" y="1.5" width="29" height="29" rx="7" stroke="oklch(0.78 0.155 62)" stroke-width="1.6"/>
+        <circle cx="16" cy="16" r="6.5" stroke="oklch(0.78 0.155 62)" stroke-width="1.6"/>
+        <circle cx="16" cy="16" r="2" fill="oklch(0.78 0.155 62)"/>
+        <path d="M16 4.5v5M16 22.5v5M4.5 16h5M22.5 16h5" stroke="oklch(0.78 0.155 62)" stroke-width="1.4"/>
+      </svg>
+      MicroAI <span class="ver">v0.2</span>
+    </a>
+    <button class="nav__toggle" id="navToggle" aria-label="打开导航菜单" aria-expanded="false" aria-controls="navLinks">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+    <nav class="nav__links" id="navLinks" aria-label="页面导航">
+      <a href="#features">核心功能</a>
+      <a href="#overlay">图像合成</a>
+      <a href="#workflow">工作流</a>
+      <a href="#download">下载安装</a>
+      <a href="#faq">常见问题</a>
+    </nav>
+    <a class="btn btn--primary btn--sm nav__cta" href="https://github.com/QTecLab/Micro-AI/releases" target="_blank" rel="noopener">
+      下载 v0.2
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2v9m0 0l-3.5-3.5M8 11l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</header>
+
+<main id="top">
+<!-- ================= HERO ================= -->
+<section class="hero">
+  <div class="hero__grid" aria-hidden="true"></div>
+  <div class="wrap hero__inner">
+    <div>
+      <span class="hero__tag"><i class="dot"></i>v0.2 · 2026-12-19 · 新增手动图像合成</span>
+      <h1>让每一张显微图像<br>都成为<span class="accent">可训练的数据</span></h1>
+      <p class="hero__desc">
+        MicroAI 是 QTecLab 推出的<strong>智能显微图像标注与训练助手</strong>，集成 SAM2、DINOv3、SigLIP2 视觉基础模型，覆盖从手动到全自动的标注、原型发现、最近邻归类与 YOLO 训练。v0.2 全新加入<strong>手动图像合成</strong>——让稀有细胞不再罕见。
+      </p>
+      <div class="hero__actions">
+        <a class="btn btn--primary" href="https://github.com/QTecLab/Micro-AI/releases" target="_blank" rel="noopener">
+          获取安装包
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10m0 0L9 4m4 4l-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <a class="btn btn--ghost" href="https://github.com/QTecLab/Micro-AI" target="_blank" rel="noopener">
+          GitHub 仓库
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 12L12 4M12 4H5m7 0v7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+      </div>
+      <div class="hero__meta">
+        <span>Windows 10 / 11</span><i></i>
+        <span>CUDA 13.0</span><i></i>
+        <span>解压即用 · 免安装</span><i></i>
+        <span>Apache-2.0</span>
+      </div>
+    </div>
+
+    <!-- monitor mockup -->
+    <div class="monitor" aria-hidden="true">
+      <div class="monitor__frame">
+        <div class="monitor__bar"><i></i><i></i><i></i><span class="path">MicroAI — urine_sediment_0042.jpg</span></div>
+        <div class="monitor__body">
+          <div class="monitor__view">
+            <svg viewBox="0 0 400 300">
+              <defs>
+                <radialGradient id="cellA" cx="45%" cy="40%" r="65%">
+                  <stop offset="0%" stop-color="oklch(0.52 0.06 200)" stop-opacity=".85"/>
+                  <stop offset="100%" stop-color="oklch(0.30 0.05 210)" stop-opacity=".55"/>
+                </radialGradient>
+                <radialGradient id="cellB" cx="50%" cy="45%" r="60%">
+                  <stop offset="0%" stop-color="oklch(0.60 0.07 150)" stop-opacity=".8"/>
+                  <stop offset="100%" stop-color="oklch(0.34 0.05 170)" stop-opacity=".5"/>
+                </radialGradient>
+              </defs>
+              <rect width="400" height="300" fill="oklch(0.16 0.02 230)"/>
+              <!-- background cells -->
+              <g opacity=".5">
+                <ellipse cx="45" cy="250" rx="22" ry="19" fill="url(#cellA)"/>
+                <ellipse cx="360" cy="60" rx="18" ry="16" fill="url(#cellA)"/>
+                <ellipse cx="330" cy="255" rx="26" ry="22" fill="url(#cellB)"/>
+                <ellipse cx="70" cy="45" rx="15" ry="14" fill="url(#cellA)"/>
+                <ellipse cx="215" cy="35" rx="20" ry="17" fill="url(#cellA)"/>
+              </g>
+              <!-- target cells -->
+              <ellipse cx="110" cy="140" rx="30" ry="26" fill="url(#cellA)"/>
+              <ellipse cx="112" cy="138" rx="12" ry="10" fill="oklch(0.25 0.05 220)" opacity=".8"/>
+              <ellipse cx="265" cy="160" rx="24" ry="21" fill="url(#cellB)"/>
+              <ellipse cx="267" cy="158" rx="9" ry="8" fill="oklch(0.28 0.06 160)" opacity=".8"/>
+              <path d="M170 235 q20 -16 44 -6 q26 10 46 -4" stroke="oklch(0.62 0.08 90)" stroke-width="13" stroke-linecap="round" fill="none" opacity=".75"/>
+              <!-- detection boxes -->
+              <g class="box-label">
+                <rect x="72" y="106" width="76" height="68" fill="none" stroke="oklch(0.78 0.155 62)" stroke-width="1.6"/>
+                <rect x="72" y="88" width="86" height="18" fill="oklch(0.78 0.155 62)"/>
+                <text x="77" y="101" font-family="JetBrains Mono,monospace" font-size="10" fill="oklch(0.20 0.05 62)">RBC 0.98</text>
+              </g>
+              <g class="box-label box-label--d2">
+                <rect x="234" y="132" width="62" height="56" fill="none" stroke="oklch(0.72 0.085 225)" stroke-width="1.6"/>
+                <rect x="234" y="114" width="88" height="18" fill="oklch(0.72 0.085 225)"/>
+                <text x="239" y="127" font-family="JetBrains Mono,monospace" font-size="10" fill="oklch(0.15 0.02 230)">WBC 0.96</text>
+              </g>
+              <g class="box-label box-label--d3">
+                <rect x="156" y="206" width="118" height="50" fill="none" stroke="oklch(0.78 0.155 62)" stroke-width="1.6"/>
+                <rect x="156" y="188" width="88" height="18" fill="oklch(0.78 0.155 62)"/>
+                <text x="161" y="201" font-family="JetBrains Mono,monospace" font-size="10" fill="oklch(0.20 0.05 62)">CAST 0.91</text>
+              </g>
+            </svg>
+          </div>
+          <div class="monitor__side">
+            <span class="side-title">DETECTIONS</span>
+            <div class="row"><span>RBC</span><b>0.98</b></div>
+            <div class="row"><span>WBC</span><b>0.96</b></div>
+            <div class="row"><span>CAST</span><b>0.91</b></div>
+            <span class="side-title" style="margin-top:8px">PIPELINE</span>
+            <div class="row"><span>SAM2</span><span>ready</span></div>
+            <div class="row"><span>DINOv3</span><span>ready</span></div>
+            <div class="row"><span>SigLIP2</span><span>ready</span></div>
+          </div>
+        </div>
+        <div class="monitor__status"><span class="ok">● GPU · CUDA 13.0</span><span>TensorRT engine loaded</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= STATS ================= -->
+<section class="stats">
+  <div class="wrap stats__inner">
+    <div class="stat reveal" style="--i:0"><b>3</b><span>标注模式：手动 / 半自动 / 全自动</span></div>
+    <div class="stat reveal" style="--i:1"><b>SAM2</b><span>集成 DINOv3 · SigLIP2，模型自动加载</span></div>
+    <div class="stat reveal" style="--i:2"><b>原型池</b><span>DINOv3 / SigLIP2 表征 + 最近邻归类</span></div>
+    <div class="stat reveal" style="--i:3"><b>YOLO</b><span>一键导出数据集并触发训练</span></div>
+  </div>
+</section>
+
+<!-- ================= FEATURES ================= -->
+<section class="section" id="features">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-marker">01 / CORE FEATURES</div>
+      <h2>从一张图像，到一套训练管线</h2>
+      <p>检测、裁剪、表征、原型归类、训练——数据准备的每个环节都在同一个工具里完成，不再在多个软件之间来回搬运。</p>
+    </div>
+    <div class="features">
+      <div class="feature reveal" style="--i:0">
+        <span class="f-tag">DETECTION</span>
+        <h3>一次点击，尽数框选</h3>
+        <p>纯手动、半自动、全自动三种模式。全自动批量检测对整个数据集一键完成目标框选；半自动模式由 AI 推荐、人工审核修正，效率与精度兼得。</p>
+        <div class="f-models"><span class="pill">SAM2</span><span class="pill">AutoPipeline</span></div>
+      </div>
+      <div class="feature reveal" style="--i:1">
+        <span class="f-tag">ADAPTIVE SAM2</span>
+        <h3>自适应 SAM2 分割</h3>
+        <p>针对显微细胞场景调优的 SAM2 分割能力，为每个目标生成精细二值掩码，而非粗糙包围盒——这也是图像合成与形态特征提取的基础。</p>
+        <div class="f-models"><span class="pill">TensorRT Engine</span></div>
+      </div>
+      <div class="feature reveal" style="--i:2">
+        <span class="f-tag">CROP & EXPORT</span>
+        <h3>自动裁剪与保存</h3>
+        <p>检测完成后，每个目标自动从原图裁剪并独立保存，同时支持导出 YOLO 格式数据集，直接进入模型训练环节。</p>
+        <div class="f-models"><span class="pill">CellImages</span><span class="pill">YOLODataset</span></div>
+      </div>
+      <div class="feature reveal" style="--i:3">
+        <span class="f-tag">PROTOTYPE DISCOVERY</span>
+        <h3>核心细胞原型发现</h3>
+        <p>基于 DINOv3 与 SigLIP2 的视觉表征构建原型池，比较新细胞与代表性原型的距离，自动归入最近类别。无需固定预设类别数量，也能发现稀有或新的细胞形态。</p>
+        <div class="f-models"><span class="pill">DINOv3</span><span class="pill">SigLIP2</span><span class="pill">Prototype Pool</span></div>
+      </div>
+      <div class="feature reveal" style="--i:4">
+        <span class="f-tag">FEW-SHOT LABELING</span>
+        <h3>少量标注，海量归类</h3>
+        <p>只需少量标注样本，即可对海量数据做可信自动归类。人工审核界面支持逐条复核、增删修正，让自动结果始终处于人的掌控之下。</p>
+        <div class="f-models"><span class="pill">Linear Probe</span><span class="pill">Human Review</span></div>
+      </div>
+      <div class="feature reveal" style="--i:5">
+        <span class="f-tag">TRAIN & CAPTION</span>
+        <h3>YOLO 训练与图像描述</h3>
+        <p>通过 CLI 调用本地 Ultralytics YOLO 完成训练；纯手动模式下还可基于 Ollama 部署的 LLaVA / Qwen-2.5-VL 自动生成图像文本描述。</p>
+        <div class="f-models"><span class="pill">Ultralytics</span><span class="pill">Ollama</span></div>
+      </div>
+    </div>
+    <div class="proto-lab reveal">
+      <div class="proto-lab__copy">
+        <span class="f-tag">REAL CELL PROTOTYPES</span>
+        <h3>以原型为中心，而不是预设类别数量</h3>
+        <p>每类细胞可以由一个或多个代表性原型描述。系统提取 DINOv3 / SigLIP2 特征后，与原型池逐一比较，并将新样本归入最近类别。</p>
+      </div>
+      <div class="proto-samples">
+        <figure class="proto-sample">
+          <div class="proto-sample__image"><img src="assets/cells/red-blood-cell.png" alt="真实红细胞显微图像" width="55" height="54" loading="lazy"></div>
+          <figcaption>红细胞<span>RBC</span></figcaption>
+        </figure>
+        <figure class="proto-sample proto-sample--cast">
+          <div class="proto-sample__image"><img src="assets/cells/cast.png" alt="真实管型显微图像" width="405" height="271" loading="lazy"></div>
+          <figcaption>管型<span>CAST</span></figcaption>
+        </figure>
+        <figure class="proto-sample">
+          <div class="proto-sample__image"><img src="assets/cells/white-blood-cell.png" alt="真实白细胞显微图像" width="99" height="93" loading="lazy"></div>
+          <figcaption>白细胞<span>WBC</span></figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= OVERLAY SPOTLIGHT ================= -->
+<section class="section section--alt spot" id="overlay">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-marker">02 / NEW IN v0.2</div>
+      <h2>手动图像合成<br>让稀有细胞不再罕见</h2>
+      <p>模型学得最差的，往往不是常见细胞，而是稀有细胞。管型、病理管型在常规样本中稀缺，类别长期失衡，检测模型便容易漏检误检。图像合成正是为此而生。</p>
+    </div>
+    <div class="spot__panel reveal">
+      <div class="spot__top">
+        <div>
+          <span class="spot__badge">OVERLAY</span>
+          <h3>基于真实细胞的可控数据变体</h3>
+          <p class="spot__lead">不是复制粘贴，更不是把合成图冒充实拍。候选细胞来自<strong>真实图像</strong>，背景来自<strong>真实显微视野</strong>，叠加保留细胞原始外观，由掩码控制边缘、随机旋转控制形态、IoU 控制空间关系。</p>
+          <ul class="spot__list">
+            <li>补充尿液管型、病理管型等稀有目标</li>
+            <li>扩充血液、体液图像中的罕见细胞类别</li>
+            <li>模拟不同细胞密度与空间分布</li>
+            <li>缓解类别失衡，扩充训练集覆盖范围</li>
+          </ul>
+        </div>
+        <div class="spot__viz" aria-hidden="true">
+          <svg viewBox="0 0 380 300">
+            <defs>
+              <radialGradient id="ovCell" cx="45%" cy="40%" r="65%">
+                <stop offset="0%" stop-color="oklch(0.55 0.06 200)" stop-opacity=".9"/>
+                <stop offset="100%" stop-color="oklch(0.32 0.05 210)" stop-opacity=".6"/>
+              </radialGradient>
+            </defs>
+            <rect x="10" y="10" width="360" height="280" rx="10" fill="oklch(0.16 0.02 230)" stroke="oklch(0.26 0.014 264)"/>
+            <ellipse cx="90" cy="90" rx="30" ry="25" fill="url(#ovCell)" transform="rotate(-24 90 90)"/>
+            <ellipse cx="250" cy="70" rx="26" ry="22" fill="url(#ovCell)" transform="rotate(48 250 70)"/>
+            <ellipse cx="180" cy="185" rx="32" ry="26" fill="url(#ovCell)" transform="rotate(105 180 185)"/>
+            <ellipse cx="300" cy="215" rx="24" ry="20" fill="url(#ovCell)" transform="rotate(-70 300 215)"/>
+            <ellipse cx="70" cy="230" rx="22" ry="19" fill="url(#ovCell)" opacity=".55"/>
+            <g font-family="JetBrains Mono,monospace" font-size="10" fill="oklch(0.78 0.155 62)">
+              <text x="52" y="52">rotate -24°</text>
+              <text x="222" y="38">rotate +48°</text>
+              <text x="140" y="146">IoU ≤ max</text>
+              <text x="262" y="182">mask edge</text>
+            </g>
+            <g stroke="oklch(0.78 0.155 62)" stroke-width="1" fill="none" opacity=".7">
+              <path d="M90 62v-14M90 58l-4 6m4-6l4 6"/>
+              <path d="M250 48v-12"/>
+              <path d="M180 158v-14"/>
+              <path d="M300 194v-14"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+      <div style="padding:0 48px 40px">
+        <div class="steps">
+          <div class="step"><div><b>自动加载候选细胞</b>按命名规则解析类别、索引与来源，自动分组</div></div>
+          <div class="step"><div><b>两种选择模式</b>手动勾选，或按类别随机抽取、同批不重复</div></div>
+          <div class="step"><div><b>最大 IoU 控制</b>基于真实分割掩码计算，避免不合理拥挤</div></div>
+          <div class="step"><div><b>随机旋转 ±180°</b>图像与掩码同步旋转，重算外接框与 IoU</div></div>
+          <div class="step"><div><b>轮廓平滑与边缘羽化</b>最大外轮廓提取、孔洞填充，两个参数独立调节</div></div>
+          <div class="step"><div><b>手动拖动校准</b>细胞不越界，拖动自动置顶，一键保存 PNG</div></div>
+        </div>
+      </div>
+      <div class="spot__note">
+        <strong>使用边界：</strong>合成数据用于算法训练与数据增强，不替代真实医学检验或临床诊断。其价值在于基于真实样本，系统性补充位置、角度、密度与组合变化。
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= WORKFLOW ================= -->
+<section class="section" id="workflow">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-marker">03 / WORKFLOW</div>
+      <h2>四步开始第一次标注</h2>
+      <p>免安装绿色软件。解压、放模型、转 Engine，然后运行 MicroAI.exe。</p>
+    </div>
+    <div class="flow">
+      <div class="flow__item reveal" style="--i:0">
+        <span class="flow__num">STEP 01</span>
+        <h3>初始化设置</h3>
+        <p>运行 MicroAI.exe。如需 LLaVA / Qwen-2.5-VL 图像描述，勾选启动 Ollama 服务，否则直接确定。</p>
+      </div>
+      <div class="flow__item reveal" style="--i:1">
+        <span class="flow__num">STEP 02</span>
+        <h3>GPU 环境检测</h3>
+        <p>软件自动检测 GPU 硬件与 CUDA 环境是否满足要求，检测通过后继续。</p>
+      </div>
+      <div class="flow__item reveal" style="--i:2">
+        <span class="flow__num">STEP 03</span>
+        <h3>加载内置模型</h3>
+        <p>自动加载 SAM2、DINOv3、SigLIP2 等模型，首次加载可能需要几分钟，请耐心等待。</p>
+      </div>
+      <div class="flow__item reveal" style="--i:3">
+        <span class="flow__num">STEP 04</span>
+        <h3>导入图像，开始标注</h3>
+        <p>全自动走 AutoPipeline，半自动用 Label Everything + 人工审核，手动模式直接框选并保存结果。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= DOWNLOAD ================= -->
+<section class="section section--alt" id="download">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-marker">04 / DOWNLOAD & SETUP</div>
+      <h2>系统要求与安装准备</h2>
+      <p>模型文件与程序分离发布：程序在 GitHub Releases，模型在魔搭社区。首次使用需完成 SAM2 的 TensorRT Engine 转换。</p>
+    </div>
+    <div class="two-col">
+      <div class="reveal">
+        <table class="req-table">
+          <tbody>
+            <tr><th>操作系统</th><td><b>Windows 10 / 11</b>（64 位）</td></tr>
+            <tr><th>GPU</th><td>NVIDIA 独立显卡，显存建议 <b>4GB+</b>（8GB 更佳）</td></tr>
+            <tr><th>CUDA</th><td><b>CUDA 13.0</b></td></tr>
+            <tr><th>cuDNN</th><td><b>cuDNN 9.16.0</b></td></tr>
+            <tr><th>TensorRT</th><td><b>TensorRT-10.16.1.11</b>（兼容 CUDA 13.0）</td></tr>
+            <tr><th>内存 / 磁盘</th><td>内存建议 16GB+；磁盘视模型与数据规模预留 20GB+</td></tr>
+            <tr><th>可选组件</th><td>Ollama（图像描述）、Ultralytics YOLO（模型训练）</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="reveal" style="--i:1">
+        <ol class="install">
+          <li>从 <b>GitHub Releases</b> 下载软件包并解压，路径避免中文与空格。</li>
+          <li>从<b>魔搭社区</b>下载模型包，将同名模型文件夹合并进安装目录（首次安装模型文件夹为空）。</li>
+          <li>安装 <b>CUDA 13.0</b>、<b>cuDNN 9.16.0</b> 与 <b>TensorRT-10.16.1.11</b>。</li>
+          <li>若模型包未含 <code>.engine</code> 文件，用 trtexec 将 <code>sam_model\everything</code> 下的两个 ONNX 转为 Engine 并放回原目录。</li>
+          <li>运行 <code>MicroAI.exe</code>，等待初始化完成。卸载只需删除文件夹。</li>
+        </ol>
+        <div class="dl-links">
+          <a class="btn btn--primary btn--sm" href="https://github.com/QTecLab/Micro-AI/releases" target="_blank" rel="noopener">GitHub Releases
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 12L12 4M12 4H5m7 0v7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          <a class="btn btn--ghost btn--sm" href="https://www.modelscope.cn/qf15210590688/MicroAI.git" target="_blank" rel="noopener">魔搭社区模型包
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 12L12 4M12 4H5m7 0v7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= FAQ ================= -->
+<section class="section" id="faq">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-marker">05 / FAQ</div>
+      <h2>常见问题</h2>
+    </div>
+    <div class="faq reveal">
+      <details>
+        <summary>合成图像会不会"造假"？能当作真实样本吗？<span class="plus">+</span></summary>
+        <div class="faq__body">合成图像的候选细胞与背景均来自真实图像，叠加过程保留细胞原始外观，只系统性地改变位置、角度、密度与组合。它是基于真实细胞的可控数据变体，用于算法训练与数据增强，不冒充真实实拍样本，也不替代专业医学检验与临床诊断。</div>
+      </details>
+      <details>
+        <summary>首次运行为什么需要进行 TensorRT Engine 转换？<span class="plus">+</span></summary>
+        <div class="faq__body">SAM2 的 Encoder 与 Decoder 以 ONNX 形式发布，需要结合你本机的 TensorRT 与 CUDA 环境转换为本机可用的 <code>.engine</code> 文件，以获得最佳推理性能。如果下载的模型包已包含 <code>.engine</code> 文件，可直接使用。</div>
+      </details>
+      <details>
+        <summary>没有 Ollama 或 YOLO 环境，软件还能用吗？<span class="plus">+</span></summary>
+        <div class="faq__body">可以。Ollama（LLaVA / Qwen-2.5-VL 图像描述）与 Ultralytics YOLO（自动训练）均为可选增强功能。检测、裁剪、原型发现、最近邻归类、人工审核与图像合成等核心能力不依赖它们。</div>
+      </details>
+      <details>
+        <summary>只有少量稀有细胞样本，也值得用图像合成吗？<span class="plus">+</span></summary>
+        <div class="faq__body">值得。图像合成不要求预先拥有大量稀有样本：少量真实细胞裁剪即可作为候选，通过随机旋转、随机布局与 IoU 控制，在真实背景上生成大量可控变体，帮助缓解类别失衡。建议与真实数据配合使用，并对合成结果进行人工复核。</div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ================= FINAL CTA ================= -->
+<section class="final">
+  <div class="final__grid" aria-hidden="true"></div>
+  <div class="wrap" style="position:relative">
+    <div class="sec-marker reveal">READY TO LABEL</div>
+    <h2 class="reveal">把数据准备的时间<br>还给研究本身</h2>
+    <p class="reveal" style="--i:1">下载 MicroAI v0.2，从第一张显微图像开始，构建你自己的高质量训练数据集。</p>
+    <div class="hero__actions reveal" style="--i:2">
+      <a class="btn btn--primary" href="https://github.com/QTecLab/Micro-AI/releases" target="_blank" rel="noopener">
+        下载 MicroAI v0.2
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2v9m0 0l-3.5-3.5M8 11l3.5-3.5M3 13.5h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+      <a class="btn btn--ghost" href="https://github.com/QTecLab/Micro-AI" target="_blank" rel="noopener">Star on GitHub</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- ================= FOOTER ================= -->
+<footer class="footer">
+  <div class="wrap footer__inner">
+    <span>© 2026 QTecLab · MicroAI · Apache-2.0</span>
+    <div class="footer__links">
+      <a href="https://github.com/QTecLab/Micro-AI" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/QTecLab/Micro-AI/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://www.modelscope.cn/qf15210590688/MicroAI.git" target="_blank" rel="noopener">ModelScope</a>
+      <a href="mailto:15210590688@163.com">联系邮箱</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+// mobile nav
+const toggle = document.getElementById('navToggle');
+const links = document.getElementById('navLinks');
+toggle.addEventListener('click', () => {
+  const open = links.classList.toggle('open');
+  toggle.setAttribute('aria-expanded', String(open));
+  toggle.setAttribute('aria-label', open ? '关闭导航菜单' : '打开导航菜单');
+});
+links.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
+  links.classList.remove('open');
+  toggle.setAttribute('aria-expanded', 'false');
+}));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && links.classList.contains('open')) {
+    links.classList.remove('open');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.focus();
+  }
+});
+
+// scroll reveal (content visible by default when JS/IO unavailable)
+const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const items = document.querySelectorAll('.reveal');
+if (reduce || !('IntersectionObserver' in window)) {
+  items.forEach(el => el.setAttribute('data-revealed', ''));
+} else {
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(en => {
+      if (en.isIntersecting) { en.target.setAttribute('data-revealed', ''); io.unobserve(en.target); }
+    });
+  }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+  items.forEach(el => io.observe(el));
+}
+</script>
+</body>
+</html>
